@@ -9,7 +9,6 @@
 
   打开方式
     · 直接双击本文件，用 Chrome / Edge 打开。
-    · 若每次都要重新授权麦克风，可在本目录运行 `python3 -m http.server 8000`，再访问 http://localhost:8000
     · 地址后加 ?test 运行内置自测（结果见控制台）。
 
   代码目录（搜索 "==== 名称" 可快速跳转）
@@ -21,7 +20,8 @@
       5. Editor             稿件编辑页
       6. Stage              提词区（阅读线、渐隐、高亮三态）
       7. Settings           设置面板（文字 / 布局 / 音视频 / 导出 四个标签页）
-     7b. Help               使用指南对话框
+     7b. Help               使用指南对话框、快捷键窗口
+     7c. Tour               新手引导（高亮框 + 说明卡片）
       8. Toast              提示消息
     JS
       1. CONFIG             所有可调常量
@@ -42,8 +42,9 @@
     10e. Assistant          AI 助手：请求构造 / 解析（Claude 或 OpenAI 兼容接口），返回结构化表演建议
      11. Actions            所有用户操作的唯一入口；RecordingSession（摄像头/录制/字幕）、BackgroundManager（背景图）
      12. Views              TopBar / EditorView（含 EDITOR_TOOLS、稿件菜单）/ AssistantPanel / StageView（含 Highlighter、AutoScroller、
-                            SelfViewWindow）/ SettingsPanel（含 CONTROL_RENDERERS、GROUP_EXTRAS）/ HelpPanel / applyCssVars
+                            SelfViewWindow）/ SettingsPanel（含 CONTROL_RENDERERS、GROUP_EXTRAS）/ HelpPanel / TourView / ShortcutsPanel / applyCssVars
      13. Shortcuts          快捷键表与按键处理
+    13a. Tour steps         新手引导的步骤
     13b. Help content       使用指南章节
      14. Self tests         ?test 自测
      15. App                启动
@@ -79,6 +80,7 @@
   --z-stage-overlay: 1;   /* 提词区内的倒计时 */
   --z-floating: 2;        /* 摄像头小窗、录制按钮 */
   --z-panel: 10;          /* 设置面板 */
+  --z-tour: 15;           /* 新手引导（盖住设置面板，但在提示消息之下） */
   --z-toast: 20;          /* 提示消息 */
 
   /* 浮层（设置面板、使用指南、弹出框）外观 */
@@ -851,6 +853,41 @@ button { cursor: pointer; }
   color: var(--ui-text);
 }
 .help::backdrop { background: rgb(0 0 0 / 0.55); }
+.help--compact { width: min(420px, calc(100vw - 32px)); }
+.help__head-actions { display: flex; align-items: center; gap: var(--space-2); }
+
+/* ==== 7c. Tour ==== */
+.tour { position: fixed; inset: 0; z-index: var(--z-tour); }
+.tour[hidden] { display: none; }
+.tour__spot {
+  position: fixed;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.6); /* 用超大阴影压暗四周，只留出目标区域 */
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  pointer-events: none;
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+.tour__spot--none { outline: none; }
+.tour__card {
+  position: fixed;
+  width: min(340px, calc(100vw - 32px));
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-overlay);
+  box-shadow: var(--shadow-overlay);
+  transition: top 0.25s ease, left 0.25s ease;
+}
+.tour__count { margin: 0 0 var(--space-1); color: var(--accent); font-size: 12px; font-weight: 600; }
+.tour__title { margin: 0 0 var(--space-2); font-size: 16px; }
+.tour__text { margin: 0 0 var(--space-4); color: #cfcfd4; font-size: 14px; line-height: 1.6; }
+.tour__actions { display: flex; align-items: center; gap: var(--space-2); }
+.tour__skip { margin-right: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .tour__spot, .tour__card { transition: none; }
+}
+.help--compact .help__body { padding-top: var(--space-4); }
 .help__head {
   position: sticky;
   top: 0;
@@ -962,6 +999,12 @@ button { cursor: pointer; }
         <option value="en">EN</option>
       </select>
     </label>
+    <button class="btn btn--icon" data-action="openShortcuts" data-i18n-title="top.shortcuts">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="6" width="20" height="12" rx="2"/>
+        <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>
+      </svg>
+    </button>
     <button class="btn btn--icon help-btn" data-action="openHelp" data-i18n-title="top.help">?</button>
     <button class="btn btn--icon" data-action="toggleSettings" data-i18n-title="top.settings">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1097,14 +1140,43 @@ button { cursor: pointer; }
 <dialog class="help" data-ref="help" aria-labelledby="help-title">
   <header class="help__head">
     <h2 class="help__title" id="help-title" data-i18n="help.title"></h2>
-    <button class="btn btn--icon" data-action="closeHelp" data-i18n-title="settings.close">
+    <div class="help__head-actions">
+      <button class="btn btn--ghost btn--sm" data-action="startTour" data-i18n="help.startTour"></button>
+      <button class="btn btn--icon" data-action="closeHelp" data-i18n-title="settings.close">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <div class="help__body" data-ref="helpBody"></div>
+</dialog>
+
+<dialog class="help help--compact" data-ref="shortcuts" aria-labelledby="shortcuts-title">
+  <header class="help__head">
+    <h2 class="help__title" id="shortcuts-title" data-i18n="help.shortcuts"></h2>
+    <button class="btn btn--icon" data-action="closeShortcuts" data-i18n-title="settings.close">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18"/>
       </svg>
     </button>
   </header>
-  <div class="help__body" data-ref="helpBody"></div>
+  <div class="help__body" data-ref="shortcutsBody"></div>
 </dialog>
+
+<div class="tour" data-ref="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" hidden>
+  <div class="tour__spot" data-ref="tourSpot"></div>
+  <div class="tour__card" data-ref="tourCard">
+    <p class="tour__count" data-ref="tourCount"></p>
+    <h2 class="tour__title" id="tour-title" data-ref="tourTitle"></h2>
+    <p class="tour__text" data-ref="tourText"></p>
+    <div class="tour__actions">
+      <button class="btn btn--ghost btn--sm tour__skip" data-action="endTour" data-i18n="tour.skip"></button>
+      <button class="btn btn--ghost btn--sm" data-action="tourPrev" data-ref="tourPrev" data-i18n="tour.back"></button>
+      <button class="btn btn--primary btn--sm" data-action="tourNext" data-ref="tourNext"></button>
+    </div>
+  </div>
+</div>
 
 <div class="toasts" data-ref="toasts" aria-live="polite"></div>
 
@@ -1120,6 +1192,7 @@ const CONFIG = Object.freeze({
   fontStep: 2,
   speedStep: 10,
   ui: Object.freeze({ titleMaxChars: 30, downloadRevokeMs: 10_000, statsDebounceMs: 150 }),
+  tour: Object.freeze({ pad: 6, gap: 12, margin: 16 }), // 新手引导：高亮框外扩、卡片与目标的间距、离屏幕边缘的最小距离（px）
   // 按实际朗读速度预估总时长
   pace: Object.freeze({
     windowMs: 45_000,       // 只看最近这么长时间的朗读速度（中途加速/放慢能很快反映出来）
@@ -1492,6 +1565,21 @@ const I18N = {
     'speech.webHint': '使用 Chrome / Edge 自带的语音识别，免费；需要浏览器能访问其在线语音服务。',
     'speech.settingsChanged': '识别设置已更改，已暂停，请重新播放',
     'top.help': '使用指南',
+    'top.shortcuts': '快捷键',
+    'help.startTour': '新手引导',
+    'tour.count': '第 {n} 步，共 {total} 步',
+    'tour.skip': '跳过引导',
+    'tour.back': '上一步',
+    'tour.next': '下一步',
+    'tour.done': '开始使用',
+    'tour.script.title': '写下你的稿子',
+    'tour.script.text': '在这里输入或粘贴稿件，会自动保存在本机浏览器里。[方括号] 里的内容是提示语：提词时会显示，但智能跟读会跳过。',
+    'tour.mode.title': '选择提词方式',
+    'tour.mode.text': '「匀速提词」按固定速度滚动；「智能跟读」会听你的声音，自动跟到你读到的位置。',
+    'tour.play.title': '开始提词',
+    'tour.play.text': '点「播放」或按空格键开始。第一次使用智能跟读时，浏览器会请求麦克风权限。',
+    'tour.settings.title': '按你的习惯调整',
+    'tour.settings.text': '在设置里可以调字号和布局，打开摄像头录制、虚拟背景和字幕，以及接入 AI 助手。随时点 ? 查看使用指南。',
     'tab.text': '文字',
     'tab.layout': '布局',
     'tab.media': '音视频',
@@ -1528,10 +1616,9 @@ const I18N = {
     'help.subtitles.1': '在「智能跟读」模式下边读边录制，停止录制时会自动下载和视频同名的字幕文件（SRT / VTT / TXT）。',
     'help.subtitles.2': '字幕文字用的是稿件原文，时间来自语音识别。如果字幕整体偏晚，在「设置 → 导出」调大「识别延迟补偿」，再重新导出。',
     'help.faq': '常见问题',
-    'help.faq.1': '每次打开都要重新授权麦克风：在 index.html 所在的文件夹运行 python3 -m http.server 8000，然后访问 http://localhost:8000 。',
-    'help.faq.2': '浏览器自带识别提示网络错误：它需要连接在线语音服务，可以改用 OpenAI 引擎。',
-    'help.faq.3': '录制时请让这个页面保持在前台：切到其他标签页时，浏览器会暂停画面。',
-    'help.faq.4': '画面发糊、抠像边缘有光晕：多半是光线太暗。在正面补一盏灯，画质和抠像效果都会明显变好。',
+    'help.faq.1': '浏览器自带识别提示网络错误：它需要连接在线语音服务，可以改用 OpenAI 引擎。',
+    'help.faq.2': '录制时请让这个页面保持在前台：切到其他标签页时，浏览器会暂停画面。',
+    'help.faq.3': '画面发糊、抠像边缘有光晕：多半是光线太暗。在正面补一盏灯，画质和抠像效果都会明显变好。',
     'key.togglePlay': '播放 / 暂停',
     'key.reset': '重置',
     'key.toggleMode': '切换模式',
@@ -1801,6 +1888,21 @@ const I18N = {
     'speech.webHint': 'Uses the free speech recognition built into Chrome / Edge; the browser must be able to reach its online speech service.',
     'speech.settingsChanged': 'Recognition settings changed. Paused — press Play to continue.',
     'top.help': 'User guide',
+    'top.shortcuts': 'Keyboard shortcuts',
+    'help.startTour': 'Start tutorial',
+    'tour.count': 'Step {n} of {total}',
+    'tour.skip': 'Skip tutorial',
+    'tour.back': 'Back',
+    'tour.next': 'Next',
+    'tour.done': 'Get started',
+    'tour.script.title': 'Write your script',
+    'tour.script.text': 'Type or paste your script here. It is saved automatically in this browser. Text in [square brackets] is a cue: it is shown on the prompter, but smart follow skips it.',
+    'tour.mode.title': 'Choose a mode',
+    'tour.mode.text': 'Steady scroll moves at a fixed speed. Smart follow listens to your voice and keeps up with wherever you are reading.',
+    'tour.play.title': 'Start the prompter',
+    'tour.play.text': 'Click Play or press Space to start. The first time you use smart follow, the browser will ask for microphone access.',
+    'tour.settings.title': 'Make it yours',
+    'tour.settings.text': 'Settings let you adjust text size and layout, record with your camera, use a virtual background and subtitles, and connect the AI assistant. Click ? any time for the user guide.',
     'tab.text': 'Text',
     'tab.layout': 'Layout',
     'tab.media': 'Audio & video',
@@ -1837,10 +1939,9 @@ const I18N = {
     'help.subtitles.1': 'Record while reading in Smart follow mode. When you stop, a subtitle file with the same name as the video downloads automatically (SRT / VTT / TXT).',
     'help.subtitles.2': 'Subtitle text comes from your script and timing from speech recognition. If subtitles appear late, raise "Recognition delay compensation" under Settings → Export and export again.',
     'help.faq': 'FAQ',
-    'help.faq.1': 'Asked for microphone permission every time: run python3 -m http.server 8000 in the folder with index.html, then open http://localhost:8000.',
-    'help.faq.2': 'Built-in recognition reports a network error: it needs its online speech service. Switch to the OpenAI engine instead.',
-    'help.faq.3': 'Keep this page in the foreground while recording; the browser pauses the picture in background tabs.',
-    'help.faq.4': 'Blurry picture or halos around the cutout: usually the room is too dark. A light in front of you improves both image quality and the cutout.',
+    'help.faq.1': 'Built-in recognition reports a network error: it needs its online speech service. Switch to the OpenAI engine instead.',
+    'help.faq.2': 'Keep this page in the foreground while recording; the browser pauses the picture in background tabs.',
+    'help.faq.3': 'Blurry picture or halos around the cutout: usually the room is too dark. A light in front of you improves both image quality and the cutout.',
     'key.togglePlay': 'Play / pause',
     'key.reset': 'Reset',
     'key.toggleMode': 'Switch mode',
@@ -2174,7 +2275,7 @@ function createStore(initialState) {
   };
 }
 
-const PERSIST_KEYS = ['lang', 'mode', 'settings', 'scripts', 'currentScriptId', 'selfViewLayout'];
+const PERSIST_KEYS = ['lang', 'mode', 'settings', 'scripts', 'currentScriptId', 'selfViewLayout', 'tourDone'];
 
 function loadPersisted() {
   try {
@@ -2293,6 +2394,7 @@ function buildInitialState(saved) {
     scripts,
     currentScriptId,
     selfViewLayout: sanitizeSelfViewLayout(saved?.selfViewLayout), // null = 自动跟随文字栏
+    tourDone: saved?.tourDone === true, // 看完或跳过新手引导后不再自动弹出
     // 运行时字段
     view: 'editor',          // editor | stage
     playback: 'idle',        // idle | playing | paused
@@ -2304,6 +2406,8 @@ function buildInitialState(saved) {
     settingsOpen: false,
     settingsTab: 'text',
     helpOpen: false,
+    shortcutsOpen: false,
+    tourStep: null,          // 新手引导当前步骤（TOUR_STEPS 下标），null = 未显示
     recording: false,
     recordMs: 0,
     cameraStream: null,      // 合成后的预览流（摄像头关闭时为 null）
@@ -4349,7 +4453,7 @@ const PUBLIC_ACTIONS = new Set([
   'togglePlay', 'play', 'pause', 'reset', 'setMode', 'toggleMode',
   'fontInc', 'fontDec', 'speedInc', 'speedDec', 'setSetting', 'setTargetSeconds',
   'toggleSettings', 'closeSettings', 'setSettingsTab', 'escape', 'setLang',
-  'toggleView', 'showStage', 'showEditor', 'toggleFullscreen', 'openHelp', 'closeHelp',
+  'toggleView', 'showStage', 'showEditor', 'toggleFullscreen', 'openHelp', 'closeHelp', 'openShortcuts', 'closeShortcuts', 'startTour', 'tourNext', 'tourPrev', 'endTour',
   'seek', 'prevSentence', 'nextSentence',
   'newScript', 'selectScript', 'updateScript', 'deleteScript',
   'applyPreset', 'resetSettings', 'testConnection',
@@ -4776,7 +4880,36 @@ class Actions {
   }
 
   openHelp() {
-    this.#set({ helpOpen: true, settingsOpen: false });
+    this.#set({ helpOpen: true, shortcutsOpen: false, settingsOpen: false });
+  }
+
+  openShortcuts() {
+    this.#set({ shortcutsOpen: true, helpOpen: false, settingsOpen: false });
+  }
+
+  closeShortcuts() {
+    this.#set({ shortcutsOpen: false });
+  }
+
+  /* ---- 新手引导 ---- */
+
+  startTour() {
+    if (this.#state.view !== 'editor') this.showEditor(); // 引导里的稿件编辑区只在编辑页可见
+    this.#set({ tourStep: 0, helpOpen: false, shortcutsOpen: false, settingsOpen: false });
+  }
+
+  tourNext() {
+    const next = this.#state.tourStep + 1;
+    if (next >= TOUR_STEPS.length) this.endTour();
+    else this.#set({ tourStep: next });
+  }
+
+  tourPrev() {
+    if (this.#state.tourStep > 0) this.#set({ tourStep: this.#state.tourStep - 1 });
+  }
+
+  endTour() {
+    this.#set({ tourStep: null, tourDone: true });
   }
 
   closeHelp() {
@@ -4788,7 +4921,9 @@ class Actions {
   }
 
   escape() {
-    if (this.#state.helpOpen) this.closeHelp();
+    if (this.#state.tourStep !== null) this.endTour();
+    else if (this.#state.helpOpen) this.closeHelp();
+    else if (this.#state.shortcutsOpen) this.closeShortcuts();
     else if (this.#state.settingsOpen) this.closeSettings();
     else if (this.#state.view === 'stage') this.showEditor();
   }
@@ -6035,11 +6170,11 @@ class SettingsPanel {
   }
 }
 
-/* 使用指南：内容来自 HELP_SECTIONS + I18N，快捷键表由 SHORTCUTS 自动生成 */
+/* 使用指南：内容来自 HELP_SECTIONS + I18N（快捷键在单独的 ShortcutsPanel 里） */
 class HelpPanel {
   constructor(dialog, store, actions) {
     const refs = getRefs(dialog);
-    refs.helpBody.replaceChildren(...HELP_SECTIONS.map(renderHelpSection), renderShortcutSection());
+    refs.helpBody.replaceChildren(...HELP_SECTIONS.map(renderHelpSection));
     // Esc 或关闭按钮关闭对话框后，同步状态
     dialog.addEventListener('close', () => actions.dispatch('closeHelp'));
     store.subscribe((s) => s.helpOpen, (open) => {
@@ -6060,15 +6195,91 @@ function renderHelpSection(section) {
   ]);
 }
 
-function renderShortcutSection() {
+function renderShortcutTable() {
   const rows = SHORTCUTS.flatMap((sc) => [
     createEl('dt', {}, [createEl('span', { className: 'kbd', text: sc.label })]),
     createEl('dd', { attrs: { 'data-i18n': `key.${sc.action}` } }),
   ]);
-  return createEl('section', { className: 'help__section' }, [
-    createEl('h3', { attrs: { 'data-i18n': 'help.shortcuts' } }),
-    createEl('dl', { className: 'shortcuts' }, rows),
-  ]);
+  return createEl('dl', { className: 'shortcuts' }, rows);
+}
+
+/* 新手引导：压暗页面、高亮 TOUR_STEPS 里的目标元素，旁边显示说明卡片 */
+class TourView {
+  #root;
+  #refs;
+  #store;
+
+  constructor(root, store) {
+    this.#root = root;
+    this.#refs = getRefs(root);
+    this.#store = store;
+    store.subscribe((s) => [s.tourStep, s.lang], () => this.#render());
+    window.addEventListener('resize', () => this.#position());
+  }
+
+  #render() {
+    const step = this.#store.get().tourStep;
+    this.#root.hidden = step === null;
+    if (step === null) return;
+    const { id } = TOUR_STEPS[step];
+    const last = step === TOUR_STEPS.length - 1;
+    const refs = this.#refs;
+    refs.tourCount.textContent = t('tour.count', { n: step + 1, total: TOUR_STEPS.length });
+    refs.tourTitle.textContent = t(`tour.${id}.title`);
+    refs.tourText.textContent = t(`tour.${id}.text`);
+    refs.tourPrev.hidden = step === 0;
+    refs.tourNext.textContent = t(last ? 'tour.done' : 'tour.next');
+    this.#position();
+    refs.tourNext.focus();
+  }
+
+  /** 把高亮框套在目标元素上，卡片放在它下方；放不下就放上方；目标太大（如编辑区）就放在它内部右下角，尽量不挡住文字 */
+  #position() {
+    const step = this.#store.get().tourStep;
+    if (step === null) return;
+    const { tourSpot: spot, tourCard: card } = this.#refs;
+    const rect = document.querySelector(TOUR_STEPS[step].target)?.getBoundingClientRect();
+    const visible = rect && rect.width > 0 && rect.height > 0;
+    const { pad, gap, margin } = CONFIG.tour;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cw = card.offsetWidth;
+    const ch = card.offsetHeight;
+    spot.classList.toggle('tour__spot--none', !visible);
+    if (!visible) {
+      // 目标在当前屏幕尺寸下被隐藏：不高亮，卡片居中
+      Object.assign(spot.style, { left: `${vw / 2}px`, top: `${vh / 2}px`, width: '0px', height: '0px' });
+      Object.assign(card.style, { left: `${(vw - cw) / 2}px`, top: `${(vh - ch) / 2}px` });
+      return;
+    }
+    Object.assign(spot.style, {
+      left: `${rect.left - pad}px`, top: `${rect.top - pad}px`,
+      width: `${rect.width + pad * 2}px`, height: `${rect.height + pad * 2}px`,
+    });
+    const below = rect.bottom + pad + gap;
+    const above = rect.top - pad - gap - ch;
+    let top;
+    let left = clamp(rect.left + rect.width / 2 - cw / 2, margin, vw - cw - margin);
+    if (below + ch <= vh - margin) top = below;
+    else if (above >= margin) top = above;
+    else {
+      top = clamp(rect.bottom - ch - margin, margin, vh - ch - margin);
+      left = clamp(rect.right - cw - margin, margin, vw - cw - margin);
+    }
+    Object.assign(card.style, { left: `${left}px`, top: `${top}px` });
+  }
+}
+
+/* 快捷键窗口：顶栏键盘图标打开，只列出 SHORTCUTS */
+class ShortcutsPanel {
+  constructor(dialog, store, actions) {
+    getRefs(dialog).shortcutsBody.replaceChildren(renderShortcutTable());
+    dialog.addEventListener('close', () => actions.dispatch('closeShortcuts'));
+    store.subscribe((s) => s.shortcutsOpen, (open) => {
+      if (open && !dialog.open) dialog.showModal();
+      if (!open && dialog.open) dialog.close();
+    });
+  }
 }
 
 const appliedCssVars = new Map(); // 只写入变化了的变量，避免拖动滑块时整页重算样式
@@ -6092,7 +6303,7 @@ function applyConfigCssVars() {
 }
 
 /* ==== 13. Shortcuts ==== */
-/* 快捷键表：帮助面板会自动列出这里的内容；文案 key 为 `key.<action>` */
+/* 快捷键表：快捷键窗口（ShortcutsPanel）会自动列出这里的内容；文案 key 为 `key.<action>` */
 const SHORTCUTS = [
   { keys: [' '], action: 'togglePlay', label: 'Space', noRepeat: true },
   { keys: ['r', 'R'], action: 'reset', label: 'R', noRepeat: true },
@@ -6111,12 +6322,29 @@ const SHORTCUTS = [
 function handleShortcut(event, actions) {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (document.querySelector('dialog:modal, :popover-open')) return; // 使用指南打开时，按键交给对话框（Esc 由浏览器原生关闭）
+  if (!document.querySelector('.tour').hidden) {
+    const tourAction = { ArrowRight: 'tourNext', ArrowLeft: 'tourPrev', Escape: 'endTour' }[event.key];
+    if (tourAction) {
+      event.preventDefault();
+      actions.dispatch(tourAction);
+    }
+    return;
+  }
   if (event.key !== 'Escape' && isTypingTarget(event.target)) return;
   const shortcut = SHORTCUTS.find((sc) => sc.keys.includes(event.key));
   if (!shortcut || (event.repeat && shortcut.noRepeat)) return;
   event.preventDefault();
   actions.dispatch(shortcut.action);
 }
+
+/* ==== 13a. Tour steps ==== */
+/* 新手引导的步骤：target 是要高亮的元素，文案 key 为 `tour.<id>.title` 和 `tour.<id>.text` */
+const TOUR_STEPS = [
+  { id: 'script', target: '.compose__body' },
+  { id: 'mode', target: '.topbar .segmented' },
+  { id: 'play', target: '[data-ref="playBtn"]' },
+  { id: 'settings', target: '[data-action="toggleSettings"]' },
+];
 
 /* ==== 13b. Help content ==== */
 /* 使用指南的章节：文案 key 为 `help.<id>`（标题）和 `help.<id>.<1..items>`（条目） */
@@ -6130,7 +6358,7 @@ const HELP_SECTIONS = [
   { id: 'record', items: 4 },
   { id: 'subtitles', items: 2 },
   { id: 'assistant', items: 2 },
-  { id: 'faq', items: 4 },
+  { id: 'faq', items: 3 },
 ];
 
 /* ==== 14. Self tests ==== */
@@ -6540,6 +6768,8 @@ function main() {
   new StageView(refs.stage, store, actions);
   new SettingsPanel(refs.settings, store, actions);
   new HelpPanel(refs.help, store, actions);
+  new ShortcutsPanel(refs.shortcuts, store, actions);
+  new TourView(refs.tour, store);
 
   // 视图都创建完再翻译静态文案（设置面板的控件是动态生成的）
   store.subscribe((s) => s.lang, (lang) => {
@@ -6564,7 +6794,10 @@ function main() {
   });
 
   actions.init();
-  if (new URLSearchParams(location.search).has('test')) runSelfTests();
+  const testing = new URLSearchParams(location.search).has('test');
+  if (testing) runSelfTests();
+  // 第一次打开时自动开始新手引导（等首帧布局完成，位置才准）
+  else if (!store.get().tourDone) requestAnimationFrame(() => actions.dispatch('startTour'));
 }
 
 main();

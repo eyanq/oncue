@@ -2,14 +2,13 @@
 
 [English](README.md) ｜ [中文](README-zh.md)
 
-A teleprompter for on-camera talks that runs entirely in your browser. The whole app is one file, `index.html`, with no install and no build step.
+A voice-following, all-in-one teleprompter for on-camera talks. Runs entirely in your browser, with no install and no build step.
 
 For full instructions, click **?** in the top-right corner of the page.
 
 ## Getting started
 
 - Open `index.html` in Chrome or Edge.
-- If the microphone permission prompt comes back every time, serve the folder instead: `python3 -m http.server 8000`, then visit <http://localhost:8000>.
 - Open `index.html?test` to run the built-in self tests (results are in the browser console).
 
 ## Features

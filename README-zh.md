@@ -2,14 +2,13 @@
 
 [English](README.md) ｜ [中文](README-zh.md)
 
-在浏览器里运行的口播提词器。整个应用只有一个文件 `index.html`，不用安装，也不用构建。
+一站式口播提词器。在浏览器里运行，不用安装，也不用构建。
 
 完整的使用说明，点页面右上角的 **?** 查看。
 
 ## 打开
 
 - 用 Chrome 或 Edge 打开 `index.html`。
-- 如果每次都要重新允许麦克风，可以在本目录运行 `python3 -m http.server 8000`，再访问 <http://localhost:8000>。
 - 打开 `index.html?test` 会运行内置自测，结果在浏览器控制台里。
 
 ## 功能

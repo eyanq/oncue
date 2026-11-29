@@ -527,7 +527,7 @@ button { cursor: pointer; }
 */
 .selfview {
   position: absolute;
-  top: calc(var(--area-top) + var(--focus-px) - var(--line-px) / 2);
+  top: max(var(--space-3), calc(var(--area-top) + var(--focus-px) - var(--line-px) / 2)); /* 顶部距离为负时不跑出屏幕 */
   left: var(--space-5);
   z-index: var(--z-floating);
   width: max(var(--self-min-w), calc((100% - var(--area-w)) / 2 - var(--space-5) * 2));
@@ -1377,7 +1377,7 @@ const SETTINGS_SCHEMA = [
   { key: 'areaWidth', group: 'area', type: 'range', realign: true, min: 20, max: 100, step: 1, unit: '%', default: 60, cssVar: '--area-w', cssUnit: '%',
     format: (v) => `${v}% · ≈${Math.round((window.innerWidth * v) / 100)}px` },
   { key: 'areaHeight', group: 'area', type: 'range', realign: true, min: 20, max: 100, step: 1, unit: '%', default: 100, cssVar: '--area-h', cssUnit: '%' },
-  { key: 'areaTop', group: 'area', type: 'range', realign: true, min: 0, max: 80, step: 1, unit: '%', default: 0, cssVar: '--area-top', cssUnit: '%' },
+  { key: 'areaTop', group: 'area', type: 'range', realign: true, min: -80, max: 80, step: 1, unit: '%', default: 0, cssVar: '--area-top', cssUnit: '%' },
   { key: 'bgAlpha', group: 'area', type: 'range', min: 0, max: 100, step: 1, unit: '%', default: 100, cssVar: '--bg-alpha', cssUnit: '%' },
   { key: 'borderAlpha', group: 'area', type: 'range', min: 0, max: 100, step: 1, unit: '%', default: 0, cssVar: '--border-alpha', cssUnit: '%' },
 

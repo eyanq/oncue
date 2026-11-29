@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -696,7 +696,7 @@ button { cursor: pointer; }
   position: fixed;
   inset: calc(var(--topbar-h) + 8px) 16px auto auto;
   z-index: var(--z-panel);
-  width: min(400px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   max-height: calc(100vh - var(--topbar-h) - 24px);
   margin: 0;
   padding: 0;
@@ -814,17 +814,19 @@ button { cursor: pointer; }
 .bg-picker__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .tabs {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
+  display: flex;
   gap: var(--space-1);
+  overflow-x: auto; /* 极窄屏幕上可横向滚动，而不是挤压换行 */
   padding: 3px;
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm);
   background: var(--ui-panel);
 }
 .tabs__tab {
+  flex: 1 1 auto; /* 按文字长度分配宽度，长标签（如 Audio & video）不换行 */
   height: 32px;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -2248,14 +2250,14 @@ function createScript(title = '', content = []) {
 
 function createSampleScript() {
   const run = (text, style = {}) => ({ text, ...style });
-  return createScript('示例稿件 · Sample', [
-    [run('欢迎使用 OnCue！', { b: true })],
-    [run('[停顿 2 秒，看镜头微笑]', { b: true, c: 'yellow' })],
-    [run('这是一段示例稿件。点击右上角的'), run('播放', { b: true }), run('，试试'), run('智能跟读', { b: true }), run('。')],
+  return createScript('Sample script', [
+    [run('Welcome to OnCue!', { b: true })],
+    [run('[pause for 2 seconds, smile at the camera]', { b: true, c: 'yellow' })],
+    [run('This is a sample script. Press '), run('Play', { b: true }), run(' in the top-right corner to try '), run('smart follow', { b: true }), run('.')],
     [],
-    [run('读到哪里，哪里就会高亮；', { c: 'red' }), run('接下来要读的句子会加粗显示。如果位置跟丢了，直接点击任意一个词就能重新定位。')],
+    [run('The word you are reading lights up,', { c: 'red' }), run(' and the next sentence is shown in bold. If the prompter loses your place, just click any word to jump back.')],
     [],
-    [run('Thanks for trying OnCue. In smart follow mode, the prompter listens to your voice and keeps the current line on the '), run('reading band', { c: 'blue' }), run(', so your eyes never have to hunt for the next word.')],
+    [run('In smart follow mode, the prompter listens to your voice and keeps the current line on the '), run('reading band', { c: 'blue' }), run(', so your eyes never have to hunt for the next word.')],
     [],
     [run('Text in square brackets is a cue for you '), run('[look at the camera]', { i: true, c: 'orange' }), run(' — it stays on screen, but smart follow skips it.')],
     [run('Switch to steady scroll if you prefer a fixed speed.', { c: 'green' }), run(' Use the toolbar above the editor for bold, italic and colors.')],
@@ -2280,14 +2282,12 @@ function withLanguageDefaults(settings) {
   return isDefault ? { ...settings, aiPrompt: '' } : settings;
 }
 
-const detectLang = () => (navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en');
-
 function buildInitialState(saved) {
   const scripts = sanitizeScripts(saved?.scripts);
   const currentScriptId = scripts.some((sc) => sc.id === saved?.currentScriptId) ? saved.currentScriptId : scripts[0].id;
   return {
     // 持久化字段（见 PERSIST_KEYS）
-    lang: LANGS.includes(saved?.lang) ? saved.lang : detectLang(),
+    lang: LANGS.includes(saved?.lang) ? saved.lang : 'en',
     mode: MODES.includes(saved?.mode) ? saved.mode : 'follow',
     settings: withLanguageDefaults(sanitizeSettings(saved?.settings)),
     scripts,

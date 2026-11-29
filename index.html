@@ -191,6 +191,14 @@ button { cursor: pointer; }
 .topbar__right { flex: none; margin-left: auto; }
 .topbar__left > *, .topbar__center > *, .topbar__right > * { flex: none; white-space: nowrap; }
 
+/* 顶栏的摄像头、录制按钮 */
+.camera-btn[aria-pressed="true"] { color: var(--accent); }
+.rec-btn { font-variant-numeric: tabular-nums; }
+.rec-btn__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.rec-btn.is-recording { background: var(--danger); color: #fff; font-weight: 600; }
+.rec-btn.is-recording:hover { background: color-mix(in srgb, var(--danger) 85%, #fff); }
+.rec-btn.is-recording .rec-btn__dot { background: #fff; animation: blink 1s steps(2) infinite; }
+
 .brand { display: flex; align-items: center; gap: var(--space-2); font-size: 18px; font-weight: 700; }
 .brand__logo { width: 28px; height: 28px; color: var(--accent); }
 .brand__accent { color: var(--accent); }
@@ -299,19 +307,27 @@ button { cursor: pointer; }
 
 
 /* 窗口变窄时按优先级逐步收起次要文字，保证一行放下、计时器完整显示 */
-@media (max-width: 1360px) {
+@media (max-width: 1600px) {
+  .rec-btn { padding: 0 var(--space-3); }
+  .rec-btn__label { display: none; } /* 只留红点（录制中显示时长），文字放在 title 提示里 */
+}
+@media (max-width: 1460px) {
   .view-btn { width: 36px; padding: 0; }
   .view-btn__label { display: none; }
 }
-@media (max-width: 1280px) { .brand__text { display: none; } }
-@media (max-width: 1180px) { .status { display: none; } }
-@media (max-width: 1150px) {
+@media (max-width: 1380px) { .brand__text { display: none; } }
+@media (max-width: 1280px) { .status { display: none; } }
+@media (max-width: 1250px) {
   .stepper__label { display: none; }
   .topbar, .topbar__left, .topbar__center, .topbar__right { gap: var(--space-2); }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1160px) {
   .topbar .btn--primary { min-width: 0; }
   .lang-select .icon { display: none; }
+}
+@media (max-width: 1060px) {
+  .topbar__right .btn:not(.btn--icon) { padding: 0 var(--space-3); }
+  .topbar [data-action="openShortcuts"] { display: none; }
 }
 
 /* ==== 5. Editor ==== */
@@ -667,31 +683,6 @@ button { cursor: pointer; }
   -webkit-text-stroke: 0.025em currentColor;
 }
 
-.stage__controls {
-  position: absolute;
-  right: var(--space-5);
-  bottom: var(--space-5);
-  z-index: var(--z-floating);
-  display: flex;
-  gap: var(--space-2);
-}
-.stage__camera-btn { height: 44px; border-radius: 999px; background: rgb(20 20 22 / 0.85); color: #fff; }
-.record {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 44px;
-  padding: 0 var(--space-5);
-  border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
-  color: #fff;
-  font-weight: 600;
-}
-.record.is-recording { background: var(--danger); }
-.record__dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
-.record.is-recording .record__dot { animation: blink 1s steps(2) infinite; }
 
 /* ==== 7. Settings ==== */
 .settings {
@@ -988,6 +979,16 @@ button { cursor: pointer; }
       </div>
       <p class="hint" data-i18n="target.hint"></p>
     </div>
+    <button class="btn btn--icon camera-btn" data-action="toggleCamera" data-ref="cameraBtn" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/>
+      </svg>
+    </button>
+    <button class="btn rec-btn" data-action="toggleRecording" data-ref="recordBtn">
+      <span class="rec-btn__dot" aria-hidden="true"></span>
+      <span class="rec-btn__label" data-ref="recordLabel"></span>
+      <span data-ref="recordTime"></span>
+    </button>
     <button class="btn" data-action="reset"><span data-i18n="top.reset"></span></button>
     <button class="btn btn--primary" data-action="togglePlay" data-ref="playBtn"></button>
     <label class="lang-select">
@@ -1094,18 +1095,6 @@ button { cursor: pointer; }
         <div class="stage__heard" data-ref="heard" hidden></div>
         <div class="stage__countdown" data-ref="countdown" role="timer" hidden></div>
       </div>
-    </div>
-    <div class="stage__controls">
-      <button class="btn stage__camera-btn" data-action="toggleCamera">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/>
-        </svg>
-        <span data-ref="cameraLabel"></span>
-      </button>
-      <button class="record" data-action="toggleRecording" data-ref="recordBtn">
-        <span class="record__dot" aria-hidden="true"></span>
-        <span data-ref="recordLabel"></span>
-      </button>
     </div>
   </section>
 </main>
@@ -1608,7 +1597,7 @@ const I18N = {
     'help.timer.2': '进入提醒后，计时器变成橙色倒计时并放大跳动，提词区右上角显示大号倒计时；最后 10 秒再放大；超时后角落的倒计时消失，顶部计时器变红并显示超出的时间。不会自动停止。',
     'help.timer.3': '智能跟读时，计时器左边会显示「预计 mm:ss」：按你最近的朗读速度估算读完全文的总时长。绿色表示能在预计时长内读完，橙色表示略超，红色表示明显超出，需要加快。',
     'help.record': '录制与虚拟背景',
-    'help.record.1': '提词界面右下角：「打开摄像头」后，文字栏左侧会出现一个与阅读线对齐的小窗，用余光就能看到自己的状态；「开始录制」录下画面和声音，停止后自动下载视频（默认 MP4，可在「设置 → 导出」更改）。',
+    'help.record.1': '顶栏播放按钮旁边：点摄像头图标打开摄像头后，文字栏左侧会出现一个与阅读线对齐的小窗，用余光就能看到自己的状态；「开始录制」录下画面和声音，停止后自动下载视频（默认 MP4，可在「设置 → 导出」更改）。',
     'help.record.2': '「设置 → 音视频」可以设置虚拟背景：自动抠人像（第一次使用需要联网下载模型）或绿幕抠像，并选择背景图。',
     'help.record.3': '小窗可以拖动到任意位置、拖右下角调整大小，双击恢复自动位置；开关在「设置 → 音视频」。关掉小窗后，摄像头画面会铺在文字背后，在「设置 → 布局」调低「背景不透明度」就能看到。',
     'help.record.4': 'Mac 上效果最好的方式是系统自带的背景替换：Chrome 打开摄像头后，在菜单栏「控制中心 → 视频效果 → 背景」里开启，这里的「背景处理」选「不处理」（需要苹果芯片和 macOS 15 及以上）。',
@@ -1931,7 +1920,7 @@ const I18N = {
     'help.timer.2': 'During the warning the timer becomes an enlarged, pulsing orange countdown and a big countdown appears on the prompter; it grows again for the last 10 seconds; after the target the corner countdown disappears and the top timer turns red with the overtime. Nothing stops automatically.',
     'help.timer.3': 'In smart follow, "Est. mm:ss" next to the timer projects the total time to finish the script at your recent pace: green means you will finish within the target, orange slightly over, red clearly over — time to speed up.',
     'help.record': 'Recording & virtual background',
-    'help.record.1': 'Bottom-right of the prompter: after "Camera on", a small window appears left of the text, level with the reading line, so you can check yourself out of the corner of your eye. "Record" records video and sound, and the file downloads when you stop (MP4 by default; change it under Settings → Export).',
+    'help.record.1': 'Next to Play in the top bar: click the camera icon and a small window appears left of the text, level with the reading line, so you can check yourself out of the corner of your eye. "Record" records video and sound, and the file downloads when you stop (MP4 by default; change it under Settings → Export).',
     'help.record.2': 'Settings → Audio & video sets up a virtual background: auto person cutout (downloads a model the first time) or green screen, plus your background image.',
     'help.record.3': 'Drag the camera window anywhere, resize it from the bottom-right corner, and double-click to reset it; turn it on or off under Settings → Audio & video. With it off, the camera fills the area behind the text; lower "Background opacity" in Settings → Layout to see it.',
     'help.record.4': 'On a Mac, the built-in background replacement looks best: with the camera on in Chrome, enable it under Control Center → Video Effects → Background in the menu bar, and set Background here to "Off" (needs Apple silicon and macOS 15 or later).',
@@ -5023,11 +5012,18 @@ class Actions {
   /* ---- 摄像头、录制、字幕、背景图（转发给各自的模块） ---- */
 
   toggleCamera() {
+    if (!this.#state.cameraStream && !this.#ensureStage()) return;
     return this.#recording.toggleCamera();
   }
 
   toggleRecording() {
+    if (!this.#state.recording && !this.#ensureStage()) return;
     return this.#recording.toggleRecording();
+  }
+
+  /** 摄像头画面和录制都在提词页：从编辑页打开时先切过去（稿件为空时提示并返回 false） */
+  #ensureStage() {
+    return this.#state.view === 'stage' || this.showStage();
   }
 
   exportSubtitles(format) {
@@ -5271,6 +5267,20 @@ class TopBar {
         for (const name of ['ok', 'warn', 'over']) refs.pace.classList.toggle(`is-${name}`, level === name);
       },
     );
+    store.subscribe((s) => [Boolean(s.cameraStream), s.lang], ([cameraOn]) => {
+      const label = t(cameraOn ? 'cam.off' : 'cam.on');
+      refs.cameraBtn.title = label;
+      refs.cameraBtn.setAttribute('aria-label', label);
+      refs.cameraBtn.setAttribute('aria-pressed', String(cameraOn));
+    });
+    store.subscribe((s) => [s.recording, s.recordMs, s.lang], ([recording, ms]) => {
+      const label = t(recording ? 'rec.stop' : 'rec.start');
+      refs.recordBtn.classList.toggle('is-recording', recording);
+      refs.recordBtn.title = label;
+      refs.recordLabel.textContent = label;
+      refs.recordTime.textContent = recording ? formatTime(ms) : '';
+      refs.recordTime.hidden = !recording;
+    });
     store.subscribe((s) => s.settings.fontSize, (size) => { refs.fontValue.textContent = size; });
     store.subscribe((s) => s.settings.scrollSpeed, (speed) => { refs.speedValue.textContent = speed; });
     store.subscribe((s) => [s.view, s.lang], ([view]) => {
@@ -5811,13 +5821,6 @@ class StageView {
         applyPhaseClass(refs.countdown, phase);
       },
     );
-    store.subscribe((s) => [Boolean(s.cameraStream), s.lang], ([cameraOn]) => {
-      refs.cameraLabel.textContent = t(cameraOn ? 'cam.off' : 'cam.on');
-    });
-    store.subscribe((s) => [s.recording, s.recordMs, s.lang], ([recording, ms]) => {
-      refs.recordBtn.classList.toggle('is-recording', recording);
-      refs.recordLabel.textContent = recording ? `${t('rec.stop')} ${formatTime(ms)}` : t('rec.start');
-    });
     store.subscribe((s) => LAYOUT_KEYS.map((key) => s.settings[key]), () => {
       requestAnimationFrame(() => this.#realign());
     }, { immediate: false });
